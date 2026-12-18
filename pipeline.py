@@ -1,5 +1,6 @@
 """Importação transacional e repetível de vendas em centavos."""
 import argparse
+from pathlib import Path
 import csv
 import json
 import sqlite3
@@ -18,7 +19,10 @@ def process(source, db):
             try:
                 key = (row["id"] or "").strip()
                 day = date.fromisoformat(row["data"] or "").isoformat()
-                cents = int(row["centavos"] or "")
+                amount = (row["centavos"] or "").strip()
+                if not amount.isascii() or not amount.isdecimal():
+                    raise ValueError
+                cents = int(amount)
                 if not key or not 0 < cents <= 100_000_000 or None in row:
                     raise ValueError
             except ValueError:
@@ -37,10 +41,34 @@ def process(source, db):
                 "centavos_por_dia": dict(totals)}
 
 
+def export_reports(report, destination):
+    """Create a fresh report directory, never overwrite a previous run."""
+    path = Path(destination)
+    path.mkdir(parents=True, exist_ok=False)
+    with (path / "rejeicoes.csv").open("w", newline="", encoding="utf-8") as output:
+        writer = csv.DictWriter(output, fieldnames=["linha", "erro"])
+        writer.writeheader()
+        writer.writerows(report["erros"])
+    with (path / "vendas_diarias.csv").open("w", newline="", encoding="utf-8") as output:
+        writer = csv.writer(output)
+        writer.writerow(["data", "centavos"])
+        writer.writerows(report["centavos_por_dia"].items())
+
+
 if __name__ == "__main__":
     cli = argparse.ArgumentParser()
     cli.add_argument("csv")
     cli.add_argument("--db", default="sales.db")
+    cli.add_argument("--export", type=Path, help="nova pasta com os dois relatórios CSV")
     args = cli.parse_args()
+    if args.export and args.export.exists():
+        cli.error("Escolha uma pasta de relatório que ainda não existe.")
     with open(args.csv, encoding="utf-8-sig", newline="") as source:
-        print(json.dumps(process(source, sqlite3.connect(args.db)), indent=2, ensure_ascii=False))
+        db = sqlite3.connect(args.db)
+        try:
+            report = process(source, db)
+        finally:
+            db.close()
+    if args.export:
+        export_reports(report, args.export)
+    print(json.dumps(report, indent=2, ensure_ascii=False))

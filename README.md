@@ -24,4 +24,19 @@ python -m unittest -v
 
 ## Próxima etapa
 
-Adicionar exportação de erros, agendamento, dashboard e uma fonte PostgreSQL.
+Adicionar agendamento, dashboard e uma fonte PostgreSQL.
+
+## Exportar para planilha
+
+```sh
+python pipeline.py example.csv --db :memory: --export reports/lote-01
+```
+
+O exemplo usa um banco temporário para facilitar a reprodução. Omita `--db :memory:` para manter a base local. Escolha uma pasta nova por lote. A importação é confirmada antes da exportação.
+
+| Arquivo | Conteúdo |
+| --- | --- |
+| vendas_diarias.csv | Total de toda a base por data, em centavos |
+| rejeicoes.csv | Número da linha e motivo de cada rejeição do lote atual |
+
+O exemplo gera 13700 centavos e rejeita as linhas 5 e 6. Uma repetição idêntica não entra nas rejeições. Valores devem usar somente dígitos, sem separadores.
